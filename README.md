@@ -1,4 +1,5 @@
 # Event-Driven Financial Signal Modeling
+### Financial Project Mtech
 
 ## Overview
 This project implements an automated pipeline to predict stock market reactions based on textual signals extracted from SEC EDGAR filings (10-K, 8-K) using FinBERT and XGBoost.
