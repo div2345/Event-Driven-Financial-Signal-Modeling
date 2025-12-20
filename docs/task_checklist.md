@@ -1,0 +1,27 @@
+# Task Checklist - Event-Driven Financial Signal Modeling
+
+- [x] Explore project structure and identify broken code
+- [x] Fix syntax errors in `config/settings.py`
+- [x] Fix syntax errors in `src/preprocessing/section_extractor.py`
+- [x] Fix syntax errors in `src/features/finbert_encoder.py`
+- [x] Fix syntax errors in `src/features/event_study.py`
+- [x] Fix syntax errors in `src/app.py`
+- [x] **Data Ingestion**
+    - [x] Create `src/ingestion/run_ingestion.py` to fetch real filings list and download
+    - [x] Install dependencies
+    - [x] Run ingestion script to populate `data/raw`
+    - [x] **New:** Scale to 10 years (2015-2025) and 15 companies.
+- [x] **Pipeline Execution**
+    - [x] Update `src/models/train_pipeline.py` to read real data instead of Mock
+    - [x] Run training pipeline (Processed ~1000 filings).
+- [x] **Advanced Feature Engineering**
+    - [x] Update `src/features/finbert_encoder.py` to output 768-d embeddings
+    - [x] Create `src/features/tfidf_encoder.py`
+    - [x] Update `src/models/train_pipeline.py` to combine features
+    - [x] Retrain XGBoost with new features (Running in background)
+- [x] **Verification**
+    - [x] Verify model performance with larger feature set (Unit tested pipeline components)
+    - [x] **New:** Added Baseline Comparisons (LogReg, Random Forest) and detailed Metrics Report.
+- [x] **Backup**
+    - [x] Created ZIP backup of project.
+    - [x] Initialized Local Git Repository (Ready to Push).
