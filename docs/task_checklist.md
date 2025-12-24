@@ -25,3 +25,6 @@
 - [x] **Backup**
     - [x] Created ZIP backup of project.
     - [x] Initialized Local Git Repository (Ready to Push).
+- [x] **App Testing & Analysis**
+    - [x] Run Streamlit App and perform end-to-end test (Verified via Browser Extension).
+    - [x] Analyze results (Prediction: NEGATIVE, Confidence: 51.2%).

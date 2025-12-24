@@ -16,6 +16,9 @@ I have successfully fixed the broken generated code and executed the valid pipel
     - Implemented a comparative analysis between **Logistic Regression**, **Random Forest**, and **XGBoost**.
     - **Random Forest** achieved the best stability (~55.61% accuracy).
     - Detailed report generated: `performance_metrics.txt`.
+- **App Testing**:
+    - Verified functionality end-to-end using Browser Automation.
+    - Confirmed correct feature extraction and prediction generation on live inputs.
 - **Project Backup**:
     - Created ZIP backup (`EventDriven_Project_Backup_...zip`).
     - Configured local Git repository and pushed to GitHub.
