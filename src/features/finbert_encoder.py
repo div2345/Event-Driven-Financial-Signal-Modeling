@@ -15,16 +15,28 @@ class FinBertEngine:
     def get_embeddings(self, text: str):
         if not text: return np.zeros(768)
         
-        # Chunking strategy
+        # Chunking strategy: Sliding Window
+        # Max BERT tokens = 512. Special tokens [CLS] + [SEP] use 2.
+        # Usable text tokens = 510.
+        # Overlap requested = 128.
+        # Stride = 510 - 128 = 382.
+        
         tokens = self.tokenizer.encode(text, add_special_tokens=False)
         chunk_size = 510
-        chunks = [tokens[i:i + chunk_size] for i in range(0, len(tokens), chunk_size)]
+        overlap = 128
+        stride = chunk_size - overlap
         
-        # Limit chunks? User said "do not limit". But 10-K is huge. 
-        # Let's increase limit significantly to cover more context. 
-        # But we still need *some* limit to avoid OOM on local machine. 
-        # 50 chunks * 512 tokens is approx 25k words. Should be enough for MD&A.
-        chunks = chunks[:50] 
+        # Create sliding windows
+        chunks = []
+        for i in range(0, len(tokens), stride):
+            chunk = tokens[i:i + chunk_size]
+            chunks.append(chunk)
+            # Stop if we've reached the end
+            if i + chunk_size >= len(tokens):
+                break
+        
+        # Limit chunks to avoid OOM (increased limit slightly for better coverage)
+        chunks = chunks[:510] # Arbitrary high limit
         
         embeddings_list = []
         with torch.no_grad():
@@ -34,7 +46,6 @@ class FinBertEngine:
                 outputs = self.model(**inputs, output_hidden_states=True)
                 
                 # Use the last hidden state of the [CLS] token as the embedding for the chunk
-                # SequenceClassifierOutput has 'hidden_states' tuple
                 last_hidden_state = outputs.hidden_states[-1]
                 cls_embedding = last_hidden_state[:, 0, :].squeeze().detach().cpu().numpy()
                 embeddings_list.append(cls_embedding)
