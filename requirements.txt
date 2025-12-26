@@ -11,3 +11,4 @@ streamlit>=1.22.0
 joblib>=1.2.0
 ratelimit>=2.2.1
 lxml>=4.9.0
+mlflow>=2.3.0
