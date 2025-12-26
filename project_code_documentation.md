@@ -26,16 +26,20 @@ To reproduce the project results, run the scripts in the following order.
 ### Step 3: Model Training (The "Brain")
 **Description**: Process text, extract features, and train the classifier.
 **File**: `src/models/train_pipeline.py`
+**Features (v2.0)**:
+*   **Methodology**: Now uses Market Model Regression (Alpha/Beta) for labeling and Sliding Window FinBERT for features.
+*   **Tracking**: Logs all experiments to **MLflow** for version control.
 *   **Command**: `python src/models/train_pipeline.py`
 *   **Why**: This is the core logic. It:
     1.  Clean HTML -> Text.
     2.  Extracts MD&A section.
-    3.   Converts text to Numbers (FinBERT Embeddings + TF-IDF).
-    4.  Labels data (Positive/Negative Stock Return).
-    5.  Trains XGBoost.
+    3.  Converts text to Numbers (FinBERT Embeddings + TF-IDF) using **Sliding Window (128 overlap)**.
+    4.  Labels data (Positive/Negative Stock Return) using **Market Model (OLS Regression)**.
+    5.  Trains XGBoost and logs metrics to MLflow.
 *   **Output**: 
     - `src/models/xgboost_model.pkl`: The trained predictive model.
     - `src/models/tfidf_vectorizer.pkl`: The vocabulary for TF-IDF.
+    - `mlruns/`: Directory containing experiment logs.
     - `data/processed/model_evaluation.txt`: Accuracy report.
 
 ### Step 4: User Interface
@@ -97,11 +101,11 @@ To reproduce the project results, run the scripts in the following order.
 **Code Explanation**:
 - **Class FinBertEngine**:
   - Loads the `yiyanghkust/finbert-tone` model.
-  - **get_embeddings**: 
+  - **get_embeddings** (Updated v2.0): 
     - Tokenizes text.
-    - Since BERT only handles 512 tokens, it splits the text into chunks (e.g., 50 chunks).
+    - **Sliding Window**: Uses a 510-token window with **128-token overlap** (Stride = 382). This ensures phrases at the edge of a chunk are not split, capturing better context.
     - Runs each chunk through the model.
-    - Extracts the `hidden_state` (768-dimensional vector) representing the semantic meaning.
+    - Extracts the `hidden_state` (768-dimensional vector).
     - Averages all chunks to get one vector for the document.
 
 ## 7. `src/features/tfidf_encoder.py`
@@ -114,24 +118,25 @@ To reproduce the project results, run the scripts in the following order.
 ## 8. `src/features/event_study.py`
 **Description**: Calculates "Ground Truth" (Stock Price reaction).
 **Code Explanation**:
-- **get_car**:
-  - Downloads historical stock prices using `yfinance`.
-  - Calculates `Stock Return - Market Return` (Abnormal Return).
+- **get_car** (Updated v2.0):
+  - **Market Model (Regression)**: Instead of simple subtraction, it now performs an OLS Regression (`Stock = α + β*Market`).
+  - **Estimation Window**: Fetches **120 days** of history prior to the event to calculate Alpha and Beta.
+  - **Abnormal Return**: `Actual_Stock - (Alpha + Beta * Market)`.
   - Sums this over a 2-day window (CAR).
-  - **Robustness**: If the filing date is in the future (2025), it returns a synthetic value so the pipeline simulates 2025 behavior without crashing.
+  - **Robustness**: If the filing date is in the future (2025), it returns a synthetic value.
 
 ## 9. `src/models/train_pipeline.py` (The Main Script)
 **Description**: Integrates everything.
 **Code Explanation**:
 - **run()**:
-  - Loads `metadata.csv`.
+  - **MLflow Integration**: Tests for `mlruns` presence and starts an experiment `EventDriven_Financial_Signal`.
   - Loops through every filing:
     1. Reads HTML.
     2. Extracts MD&A (`SectionExtractor`).
     3. Calculates CAR Label (`MarketAnalyzer`).
     4. Generates Embeddings (`FinBertEngine`).
   - **Feature Fusion**: Combines FinBERT (768-d) + TF-IDF (5000-d) into one massive feature set.
-  - **Training**: Trains an `XGBClassifier` on this data.
+  - **Training**: Trains an `XGBClassifier` and logs **Params**, **Metrics**, and **Model Artifacts** to MLflow.
   - **Evaluation**: Prints accuracy and saves reports.
 
 ## 10. `src/app.py`
@@ -155,6 +160,16 @@ To reproduce the project results, run the scripts in the following order.
 **Description**: Debugging tool.
 **Code Explanation**:
 - Script used to investigate `yfinance` data structures (MultiIndex issues) during development.
+
+## 13. `verify_app_logic.py` (Verification)
+**Description**: Backend Logic Tester.
+**Code Explanation**:
+- Simulates the entire pipeline (NLP + Prediction) on a hardcoded string without launching the User Interface. Used to verify the new Finishing/Features logic quickly.
+
+## 14. `verify_car_logic.py` (Verification)
+**Description**: Financial Logic Tester.
+**Code Explanation**:
+- Runs the `get_car` function on a specific stock (AAPL) and date to confirm the OLS Regression math is working correctly and returning a valid float.
 
 ---
 
