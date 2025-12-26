@@ -28,3 +28,16 @@
 - [x] **App Testing & Analysis**
     - [x] Run Streamlit App and perform end-to-end test (Verified via Browser Extension).
     - [x] Analyze results (Prediction: NEGATIVE, Confidence: 51.2%).
+- [x] **Methodology Upgrades**
+    - [x] **FinBERT**: Implement Sliding Window (Stride=382, Overlap=128).
+    - [x] **CAR**: Implement Market Model (OLS Regression on 120-day history).
+    - [x] Verfied changes with backend scripts.
+- [/] **Training & Evaluation (v2.0)**
+    - [x] Create git branch `feature/methodology-upgrade`.
+    - [x] Run `train_pipeline.py` with new settings.
+    - [x] Evaluate `performance_metrics.txt` (XGBoost 54.3% > Random Forest 50.8%).
+- [x] **Model Versioning (MLflow)**
+    - [x] Install `mlflow` and update `requirements.txt`.
+    - [x] Integrate logging (Params, Metrics, Artifacts) into `train_pipeline.py`.
+    - [x] Verify entry in MLflow UI (Verified via Browser at localhost:5000).
+    - [x] Push branch to GitHub.

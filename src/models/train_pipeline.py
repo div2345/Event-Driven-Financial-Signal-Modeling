@@ -87,6 +87,7 @@ def run():
     # For now, we rebuild to ensure freshness as per user flow.
     
     count = 0
+    # Process full dataset
     for idx, row in metadata.iterrows():
         try:
             param_ticker = row['ticker']
@@ -155,37 +156,64 @@ def run():
     
     print("\nTraining Models...")
     
+    # MLflow Logging
+    import mlflow
+    import mlflow.sklearn
+    import mlflow.xgboost
+    
+    mlflow.set_experiment("EventDriven_Financial_Signal")
+
     for name, model in models.items():
-        print(f"Training {name}...")
-        model.fit(X_train, y_train)
-        preds = model.predict(X_test)
-        
-        # Metrics
-        acc = accuracy_score(y_test, preds)
-        prec = precision_score(y_test, preds, zero_division=0)
-        rec = recall_score(y_test, preds, zero_division=0)
-        f1 = f1_score(y_test, preds, zero_division=0)
-        cm = confusion_matrix(y_test, preds)
-        
-        results.append({
-            "Model": name, "Accuracy": acc, "Precision": prec, "Recall": rec, "F1": f1
-        })
-        
-        # Add to Report
-        report_buffer.append(f"Model: {name}")
-        report_buffer.append("-" * 30)
-        report_buffer.append(f"Accuracy : {acc:.2%}")
-        report_buffer.append(f"Precision: {prec:.2%}")
-        report_buffer.append(f"Recall   : {rec:.2%}")
-        report_buffer.append(f"F1 Score : {f1:.2%}")
-        report_buffer.append("\nConfusion Matrix:")
-        report_buffer.append(str(cm))
-        report_buffer.append("\n" + classification_report(y_test, preds))
-        report_buffer.append("\n" + "="*50 + "\n")
-        
-        # Save XGBoost as the main model
-        if "XGBoost" in name:
-            joblib.dump(model, 'src/models/xgboost_model.pkl')
+        with mlflow.start_run(run_name=name):
+            # Log Parameters
+            mlflow.log_param("model_type", name)
+            if "XGBoost" in name:
+                mlflow.log_params(model.get_params())
+            
+            print(f"Training {name}...")
+            model.fit(X_train, y_train)
+            preds = model.predict(X_test)
+            
+            # Metrics
+            acc = accuracy_score(y_test, preds)
+            prec = precision_score(y_test, preds, zero_division=0)
+            rec = recall_score(y_test, preds, zero_division=0)
+            f1 = f1_score(y_test, preds, zero_division=0)
+            cm = confusion_matrix(y_test, preds)
+            
+            # Log Metrics
+            mlflow.log_metrics({
+                "accuracy": acc,
+                "precision": prec,
+                "recall": rec,
+                "f1_score": f1
+            })
+            
+            # Log Model Artifact
+            if "XGBoost" in name:
+                mlflow.xgboost.log_model(model, "model")
+            else:
+                mlflow.sklearn.log_model(model, "model")
+            
+            results.append({
+                "Model": name, "Accuracy": acc, "Precision": prec, "Recall": rec, "F1": f1
+            })
+            
+            # Add to Report
+            report_buffer.append(f"Model: {name}")
+            report_buffer.append("-" * 30)
+            report_buffer.append(f"Accuracy : {acc:.2%}")
+            report_buffer.append(f"Precision: {prec:.2%}")
+            report_buffer.append(f"Recall   : {rec:.2%}")
+            report_buffer.append(f"F1 Score : {f1:.2%}")
+            report_buffer.append("\nConfusion Matrix:")
+            report_buffer.append(str(cm))
+            report_buffer.append("\n" + classification_report(y_test, preds))
+            report_buffer.append("\n" + "="*50 + "\n")
+            
+            # Save XGBoost as the main model (Local Fallback)
+            if "XGBoost" in name:
+                joblib.dump(model, 'src/models/xgboost_model.pkl')
 
     # Summary Table
     df_results = pd.DataFrame(results).set_index("Model")
