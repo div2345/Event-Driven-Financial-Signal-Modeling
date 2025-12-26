@@ -39,5 +39,5 @@
 - [x] **Model Versioning (MLflow)**
     - [x] Install `mlflow` and update `requirements.txt`.
     - [x] Integrate logging (Params, Metrics, Artifacts) into `train_pipeline.py`.
-    - [x] Verify entry in MLflow UI (Verified via `mlruns` folder).
-    - [ ] Push branch to GitHub.
+    - [x] Verify entry in MLflow UI (Verified via Browser at localhost:5000).
+    - [x] Push branch to GitHub.
