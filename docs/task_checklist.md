@@ -41,3 +41,14 @@
     - [x] Integrate logging (Params, Metrics, Artifacts) into `train_pipeline.py`.
     - [x] Verify entry in MLflow UI (Verified via Browser at localhost:5000).
     - [x] Push branch to GitHub.
+
+- [ ] **Dissertation Upgrade (Feedback Implementation)**
+    - [ ] **Dockerization**: Create `Dockerfile` for GPU training transfer.
+    - [ ] **Hyperparameter Tuning**: Implement `GridSearchCV`/`Optuna` (Address "No evidence of tuning").
+    - [ ] **Cross Validation**: Implement 5-Fold CV (Address "Is this significant?").
+    - [ ] **Feature Importance**: Generate SHAP plots (Address "Which features matter?").
+    - [ ] **Ablation Study**: Compare `FinBERT only` vs `TF-IDF only` vs `Combined` (Address "Contribution study").
+    - [ ] **Statistical Significance**: Run T-Tests against baselines.
+    - [ ] **Feature Engineering**: Risk Factor vs MD&A Sentiment analysis.
+    - [ ] **Backtesting**: Simple trading simulation (Sharpe Ratio).
+    - [ ] **Code Quality**: Add Type Hints and Docstrings.
