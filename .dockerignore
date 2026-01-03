@@ -1,0 +1,18 @@
+# Git
+.git
+.gitignore
+
+# Python / Environment
+__pycache__/
+*.py[cod]
+.env
+venv/
+.pytest_cache/
+
+# Data (Don't copy potentially massive raw data, volume mount it instead)
+# keeping data/processed as it likely contains the model
+data/raw/
+
+# Logs
+logs/
+mlruns/

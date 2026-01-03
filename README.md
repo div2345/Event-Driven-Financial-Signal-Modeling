@@ -10,8 +10,30 @@ This project implements an automated pipeline to predict stock market reactions 
 - `notebooks/`: For experimentation.
 - `logs/`: Application logs.
 
-## Setup
-1. Install dependencies: `pip install -r requirements.txt`
-2. Configure `.env` with your User-Agent.
-3. Run pipeline: `python src/models/train_pipeline.py`
-4. Run dashboard: `streamlit run src/app.py`
+## 🚀 Quick Start / Run Guide
+
+### 1. View Evaluation Metrics
+To see how the model performed (Precision, Recall, Accuracy):
+```powershell
+Get-Content data/processed/performance_metrics.txt
+```
+
+### 2. Retrain Model (with MLflow Tracking)
+To retrain the model and log a new version to the `mlruns` database:
+```bash
+python src/models/train_pipeline.py
+```
+
+### 3. Launch MLflow Dashboard
+To visually compare model versions and experiments:
+```bash
+python -m mlflow ui
+```
+*Access at: http://localhost:5000*
+
+### 4. Run the App
+To launch the interactive signal analyzer:
+```bash
+python -m streamlit run src/app.py
+```
+*Access at: http://localhost:8501*
