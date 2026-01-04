@@ -32,4 +32,4 @@ class SectionExtractor:
             
         # Fallback for 8-K or if MD&A not found: Return text
         # Limit to reasonable length for FinBERT
-        return text[:10000]
+        return text

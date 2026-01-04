@@ -78,14 +78,22 @@ def main():
 
     client = EdgarClient()
     
-    # Expanded Target List (Tech, Finance, Consumer, Auto)
+    # Expanded High-Performance Target List (Top 50 S&P 500, Sector Diversified)
     targets = [
-        'AAPL', 'MSFT', 'GOOG', 'AMZN', 'TSLA', 
-        'JPM', 'GS', 'META', 'NVDA', 'NFLX',
-        'AMD', 'BAC', 'WFC', 'DIS', 'INTC'
+        # Tech
+        'AAPL', 'MSFT', 'GOOG', 'AMZN', 'META', 'NVDA', 'TSLA', 'AMD', 'INTC', 'IBM',
+        'ORCL', 'CSCO', 'CRM', 'ADBE', 'QCOM',
+        # Finance
+        'JPM', 'BAC', 'WFC', 'C', 'GS', 'MS', 'BLK', 'V', 'MA', 'AXP',
+        # Consumer
+        'PG', 'KO', 'PEP', 'WMT', 'COST', 'DIS', 'NKE', 'MCD', 'SBUX', 'HD',
+        # Healthcare
+        'JNJ', 'PFE', 'MRK', 'ABBV', 'LLY', 'UNH', 'CVS', 'AMGN', 'GILD', 'BIIB',
+        # Energy/Industrial
+        'XOM', 'CVX', 'GE', 'BA', 'CAT', 'UPS', 'F', 'GM', 'HON', 'MMM'
     ] 
     
-    print(f"Starting ingestion for {len(targets)} companies...")
+    print(f"Starting ingestion for {len(targets)} companies (2005-2025)...")
     
     all_metadata = []
     total_count = 0
@@ -97,7 +105,7 @@ def main():
             
         cik = cik_map[tic]
         print(f"Fetching metadata for {tic} (CIK: {cik})...")
-        filings = get_filings(cik, tic, start_date="2015-01-01") 
+        filings = get_filings(cik, tic, start_date="2005-01-01") 
         print(f"Found {len(filings)} filings since 2015.")
         
         for f in filings:

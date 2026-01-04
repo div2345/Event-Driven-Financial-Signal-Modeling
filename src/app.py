@@ -19,7 +19,7 @@ def load_resources():
 def main():
     st.set_page_config(page_title="Event-Driven Signal Modeler", page_icon="💰")
     st.title("💰 Event-Driven Financial Signal Modeler")
-    st.caption("Advanced NLP Pipeline: FinBERT Embeddings (768-d) + TF-IDF (5000-d) -> XGBoost")
+    st.caption("Advanced NLP Pipeline: FinBERT Embeddings (1536-d Mean+Max) + TF-IDF (5000-d) -> XGBoost")
     
     model, vectorizer, nlp = load_resources()
     
@@ -38,7 +38,7 @@ def main():
             
         with st.spinner("Generating High-Dimensional Features..."):
             # 1. FinBERT Embedding
-            emb = nlp.get_embeddings(text) # shape (768,)
+            emb = nlp.get_embeddings(text) # shape (1536,)
             
             # 2. TF-IDF
             tfidf = vectorizer.transform([text]).toarray()[0] # shape (5000,)

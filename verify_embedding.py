@@ -13,8 +13,8 @@ def test_emb():
     print("Shape:", emb.shape)
     print("Vector subset:", emb[:5])
     
-    if emb.shape == (768,):
-        print("SUCCESS: Embedding shape is correct.")
+    if emb.shape == (1536,):
+        print("SUCCESS: Embedding shape is correct (1536-d Mean+Max).")
     else:
         print(f"FAILURE: Shape is {emb.shape}")
 

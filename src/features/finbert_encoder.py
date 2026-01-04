@@ -13,7 +13,7 @@ class FinBertEngine:
         self.model.eval()
 
     def get_embeddings(self, text: str):
-        if not text: return np.zeros(768)
+        if not text: return np.zeros(1536)
         
         # Chunking strategy: Sliding Window
         # Max BERT tokens = 512. Special tokens [CLS] + [SEP] use 2.
@@ -39,19 +39,47 @@ class FinBertEngine:
         chunks = chunks[:510] # Arbitrary high limit
         
         embeddings_list = []
-        with torch.no_grad():
-            for chunk in chunks:
-                inputs = self.tokenizer.prepare_for_model(chunk, return_tensors="pt", padding=True, truncation=True)
-                inputs = {k: v.unsqueeze(0).to(self.device) if v.ndim == 1 else v.to(self.device) for k, v in inputs.items()}
-                outputs = self.model(**inputs, output_hidden_states=True)
-                
-                # Use the last hidden state of the [CLS] token as the embedding for the chunk
-                last_hidden_state = outputs.hidden_states[-1]
-                cls_embedding = last_hidden_state[:, 0, :].squeeze().detach().cpu().numpy()
-                embeddings_list.append(cls_embedding)
         
-        if not embeddings_list: return np.zeros(768)
+        # Batch Processing Optimization
+        batch_size = 32 
+        
+        # Process chunks in batches
+        with torch.no_grad():
+            for i in range(0, len(chunks), batch_size):
+                batch_chunks = chunks[i:i + batch_size]
+                
+                # Convert list of lists (ints) to padded tensor
+                # We need to manually prepare input_ids and attention_mask
+                # 'pad' expects a dict like {'input_ids': [[...], [...]]}
+                padded = self.tokenizer.pad(
+                    {'input_ids': batch_chunks},
+                    padding=True,
+                    return_tensors="pt"
+                )
+                
+                input_ids = padded['input_ids'].to(self.device)
+                attention_mask = padded['attention_mask'].to(self.device)
+                
+                # Model Inference
+                outputs = self.model(input_ids=input_ids, attention_mask=attention_mask, output_hidden_states=True)
+                
+                # Extract [CLS] embeddings for the whole batch
+                # shape: (batch_size, hidden_dim) e.g. (32, 768)
+                cls_embeddings = outputs.hidden_states[-1][:, 0, :].cpu().numpy()
+                
+                if len(embeddings_list) == 0:
+                    embeddings_list = cls_embeddings
+                else:
+                    embeddings_list = np.vstack([embeddings_list, cls_embeddings])
+        
+        if len(embeddings_list) == 0: return np.zeros(1536)
 
-        # Average pooling across all chunks to get document-level embedding
-        doc_embedding = np.mean(embeddings_list, axis=0)
-        return doc_embedding
+        # Mean Pooling (Average Sentiment)
+        mean_embedding = np.mean(embeddings_list, axis=0)
+        
+        # Max Pooling (Strongest Signal)
+        max_embedding = np.max(embeddings_list, axis=0)
+        
+        # Concatenate: [Mean, Max] -> 768 * 2 = 1536 dimensions
+        final_embedding = np.concatenate([mean_embedding, max_embedding])
+        return final_embedding

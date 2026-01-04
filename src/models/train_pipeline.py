@@ -2,12 +2,16 @@ import pandas as pd
 import numpy as np
 import joblib
 import logging
+import json
 import sys
 from pathlib import Path
 from xgboost import XGBClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
+from scipy.stats import ttest_rel
+import matplotlib.pyplot as plt
+import shap
 from sklearn.metrics import classification_report, accuracy_score, confusion_matrix, precision_score, recall_score, f1_score
 
 # Add project root to path
@@ -79,6 +83,7 @@ def run():
     corpus = []
     bert_embeddings = []
     targets = []
+    error_details = []
     
     print("Processing Data (Embeddings + TF-IDF)...")
     
@@ -119,11 +124,24 @@ def run():
                 print(f"Processed {count} filings...")
             
         except Exception as e:
+            # print(f"Error processing filing {idx}: {e}")
+            error_details.append({
+                "ticker": row.get('ticker', 'UNKNOWN'),
+                "date": row.get('date', 'UNKNOWN'),
+                "error": str(e)
+            })
             continue
             
     if not targets:
         print("No valid data points.")
         return
+
+    # Save Error Report
+    if error_details:
+        err_df = pd.DataFrame(error_details)
+        err_path = PROCESSED_DIR / "processing_errors.csv"
+        err_df.to_csv(err_path, index=False)
+        print(f"Logged {len(err_df)} processing errors to {err_path}")
 
     print("Generating TF-IDF...")
     X_tfidf = tfidf_gen.fit_transform(corpus).toarray()
@@ -136,14 +154,32 @@ def run():
     # Split
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
     
+    # Load Best Params if available
+    xgboost_params = {
+        'n_estimators': 100,
+        'max_depth': 6,
+        'learning_rate': 0.1,
+        'use_label_encoder': False,
+        'eval_metric': 'logloss',
+        'n_jobs': -1,
+        'device': 'cuda',
+        'tree_method': 'hist' # modern xgboost uses 'hist' with device='cuda'
+    }
+    
+    best_params_path = Path("src/models/best_params.json")
+    if best_params_path.exists():
+        print(f"Loading tuned parameters from {best_params_path}")
+        with open(best_params_path, 'r') as f:
+            tuned_params = json.load(f)
+        xgboost_params.update(tuned_params)
+    else:
+        print("Using default parameters (Tuning not run yet).")
+
     # --- DEFINE MODELS ---
     models = {
         "Baseline: Logistic Regression": LogisticRegression(max_iter=1000),
         "Baseline: Random Forest": RandomForestClassifier(n_estimators=100, max_depth=10),
-        "Proposed: XGBoost (FinBERT+TFIDF)": XGBClassifier(
-            n_estimators=100, max_depth=6, learning_rate=0.1, 
-            use_label_encoder=False, eval_metric='logloss', n_jobs=-1
-        )
+        "Proposed: XGBoost (FinBERT+TFIDF)": XGBClassifier(**xgboost_params)
     }
     
     results = []
@@ -157,11 +193,15 @@ def run():
     print("\nTraining Models...")
     
     # MLflow Logging
+    # MLflow Logging
     import mlflow
     import mlflow.sklearn
     import mlflow.xgboost
     
     mlflow.set_experiment("EventDriven_Financial_Signal")
+    
+    # Storage for statistical tests
+    model_cv_scores = {}
 
     for name, model in models.items():
         with mlflow.start_run(run_name=name):
@@ -170,7 +210,14 @@ def run():
             if "XGBoost" in name:
                 mlflow.log_params(model.get_params())
             
-            print(f"Training {name}...")
+            print(f"Training {name} (5-Fold CV)...")
+            
+            # --- Cross-Validation ---
+            cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+            cv_scores = cross_val_score(model, X_train, y_train, cv=cv, scoring='accuracy')
+            model_cv_scores[name] = cv_scores
+            
+            # Train on full training set for final evaluation
             model.fit(X_train, y_train)
             preds = model.predict(X_test)
             
@@ -186,23 +233,33 @@ def run():
                 "accuracy": acc,
                 "precision": prec,
                 "recall": rec,
-                "f1_score": f1
+                "f1_score": f1,
+                "cv_mean_acc": cv_scores.mean()
             })
             
             # Log Model Artifact
-            if "XGBoost" in name:
-                mlflow.xgboost.log_model(model, "model")
-            else:
-                mlflow.sklearn.log_model(model, "model")
+            try:
+                if "XGBoost" in name:
+                    mlflow.xgboost.log_model(model, "model")
+                else:
+                    mlflow.sklearn.log_model(model, "model")
+            except Exception as e:
+                print(f"Warning: Could not log model to MLflow: {e}")
             
             results.append({
-                "Model": name, "Accuracy": acc, "Precision": prec, "Recall": rec, "F1": f1
+                "Model": name, 
+                "Accuracy": acc, 
+                "CV Mean": cv_scores.mean(),
+                "CV Std": cv_scores.std(),
+                "Precision": prec, 
+                "Recall": rec, 
+                "F1": f1
             })
             
             # Add to Report
             report_buffer.append(f"Model: {name}")
             report_buffer.append("-" * 30)
-            report_buffer.append(f"Accuracy : {acc:.2%}")
+            report_buffer.append(f"Accuracy : {acc:.2%} (CV Mean: {cv_scores.mean():.2%})")
             report_buffer.append(f"Precision: {prec:.2%}")
             report_buffer.append(f"Recall   : {rec:.2%}")
             report_buffer.append(f"F1 Score : {f1:.2%}")
@@ -211,9 +268,39 @@ def run():
             report_buffer.append("\n" + classification_report(y_test, preds))
             report_buffer.append("\n" + "="*50 + "\n")
             
-            # Save XGBoost as the main model (Local Fallback)
+            # --- SHAP Analysis (XGBoost Only) ---
             if "XGBoost" in name:
                 joblib.dump(model, 'src/models/xgboost_model.pkl')
+                try:
+                    print("Generating SHAP plots...")
+                    explainer = shap.TreeExplainer(model)
+                    # Use a sample of test data for SHAP to avoid OOM
+                    shap_values = explainer.shap_values(X_test[:100]) 
+                    
+                    plt.figure()
+                    shap.summary_plot(shap_values, X_test[:100], show=False)
+                    shap_path = PROCESSED_DIR / "shap_summary.png"
+                    plt.savefig(shap_path)
+                    plt.close()
+                    mlflow.log_artifact(str(shap_path))
+                    print(f"SHAP summary saved to {shap_path}")
+                except Exception as e:
+                    print(f"SHAP generation failed: {e}")
+
+    # --- Statistical Significance (Paired T-Test) ---
+    if "Proposed: XGBoost (FinBERT+TFIDF)" in model_cv_scores and "Baseline: Random Forest" in model_cv_scores:
+        xgb_scores = model_cv_scores["Proposed: XGBoost (FinBERT+TFIDF)"]
+        rf_scores = model_cv_scores["Baseline: Random Forest"]
+        t_stat, p_val = ttest_rel(xgb_scores, rf_scores)
+        
+        sig_msg = f"\nStatistical Significance (XGBoost vs RF):\nT-Statistic: {t_stat:.4f}\nP-Value: {p_val:.4f}"
+        if p_val < 0.05:
+            sig_msg += "\nRESULT: Significant Improvement (p < 0.05)"
+        else:
+            sig_msg += "\nRESULT: Not Statistically Significant (p >= 0.05)"
+            
+        print(sig_msg)
+        report_buffer.append(sig_msg)
 
     # Summary Table
     df_results = pd.DataFrame(results).set_index("Model")
