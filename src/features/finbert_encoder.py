@@ -13,58 +13,43 @@ class FinBertEngine:
         self.model.eval()
 
     def get_embeddings(self, text: str):
-        if not text: return np.zeros(1536)
+        if not text: return np.zeros(768)
         
-        # Chunking strategy: Sliding Window
-        # Max BERT tokens = 512. Special tokens [CLS] + [SEP] use 2.
-        # Usable text tokens = 510.
-        # Overlap requested = 128.
-        # Stride = 510 - 128 = 382.
+        # Simple sentence splitting to avoid NLTK dependency issues
+        # Split by period followed by space or newline
+        import re
+        sentences = re.split(r'(?<!\w\.\w.)(?<![A-Z][a-z]\.)(?<=\.|\?)\s', text)
+        sentences = [s.strip() for s in sentences if len(s.strip()) > 10] # Filter tiny fragments
         
-        tokens = self.tokenizer.encode(text, add_special_tokens=False)
-        chunk_size = 510
-        overlap = 128
-        stride = chunk_size - overlap
+        if not sentences: return np.zeros(768)
         
-        # Create sliding windows
-        chunks = []
-        for i in range(0, len(tokens), stride):
-            chunk = tokens[i:i + chunk_size]
-            chunks.append(chunk)
-            # Stop if we've reached the end
-            if i + chunk_size >= len(tokens):
-                break
-        
-        # Limit chunks to avoid OOM (increased limit slightly for better coverage)
-        chunks = chunks[:510] # Arbitrary high limit
-        
+        # Limit to first 20 and last 20 to avoid processing thousands of junk sentences
+        # (Efficiency Trade-off)
+        if len(sentences) > 40:
+            sentences = sentences[:20] + sentences[-20:]
+            
         embeddings_list = []
+        batch_size = 32
         
-        # Batch Processing Optimization
-        batch_size = 32 
-        
-        # Process chunks in batches
         with torch.no_grad():
-            for i in range(0, len(chunks), batch_size):
-                batch_chunks = chunks[i:i + batch_size]
+            for i in range(0, len(sentences), batch_size):
+                batch = sentences[i:i + batch_size]
                 
-                # Convert list of lists (ints) to padded tensor
-                # We need to manually prepare input_ids and attention_mask
-                # 'pad' expects a dict like {'input_ids': [[...], [...]]}
-                padded = self.tokenizer.pad(
-                    {'input_ids': batch_chunks},
-                    padding=True,
+                # Tokenize
+                encoded = self.tokenizer(
+                    batch, 
+                    padding=True, 
+                    truncation=True, 
+                    max_length=128, # Sentences are usually short
                     return_tensors="pt"
                 )
                 
-                input_ids = padded['input_ids'].to(self.device)
-                attention_mask = padded['attention_mask'].to(self.device)
+                input_ids = encoded['input_ids'].to(self.device)
+                attention_mask = encoded['attention_mask'].to(self.device)
                 
-                # Model Inference
                 outputs = self.model(input_ids=input_ids, attention_mask=attention_mask, output_hidden_states=True)
                 
-                # Extract [CLS] embeddings for the whole batch
-                # shape: (batch_size, hidden_dim) e.g. (32, 768)
+                # Get [CLS] embedding (Last hidden state, index 0)
                 cls_embeddings = outputs.hidden_states[-1][:, 0, :].cpu().numpy()
                 
                 if len(embeddings_list) == 0:
@@ -72,14 +57,22 @@ class FinBertEngine:
                 else:
                     embeddings_list = np.vstack([embeddings_list, cls_embeddings])
         
-        if len(embeddings_list) == 0: return np.zeros(1536)
-
-        # Mean Pooling (Average Sentiment)
-        mean_embedding = np.mean(embeddings_list, axis=0)
+        if len(embeddings_list) == 0: return np.zeros(768)
         
-        # Max Pooling (Strongest Signal)
-        max_embedding = np.max(embeddings_list, axis=0)
+        # Apply Weights
+        # First 5 and Last 5 get 3x weight
+        weights = np.ones(len(embeddings_list))
         
-        # Concatenate: [Mean, Max] -> 768 * 2 = 1536 dimensions
-        final_embedding = np.concatenate([mean_embedding, max_embedding])
+        # First 5
+        weights[:min(5, len(weights))] = 3.0
+        
+        # Last 5
+        if len(weights) > 5:
+            weights[-min(5, len(weights)):] = 3.0
+            
+        # Weighted Average
+        # formula: sum(w * e) / sum(w)
+        weighted_sum = np.dot(weights, embeddings_list)
+        final_embedding = weighted_sum / np.sum(weights)
+        
         return final_embedding

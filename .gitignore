@@ -49,3 +49,14 @@ src/models/*.pkl
 # Editor
 .vscode/
 .idea/
+
+# Virtual Environments
+venv/
+venv_gpu/
+
+# MLflow
+mlruns/
+mlflow.db
+
+# Model Artifacts
+results_deep_learning/

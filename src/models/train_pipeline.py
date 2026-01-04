@@ -9,6 +9,7 @@ from xgboost import XGBClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
+from sklearn.preprocessing import MultiLabelBinarizer
 from scipy.stats import ttest_rel
 import matplotlib.pyplot as plt
 import shap
@@ -73,7 +74,8 @@ def run():
     try:
         extractor = SectionExtractor()
         nlp = FinBertEngine()
-        tfidf_gen = TfidfFeatureGenerator(max_features=5000)
+        nlp = FinBertEngine()
+        # tfidf_gen = TfidfFeatureGenerator(max_features=5000) # Removed
         market = MarketAnalyzer()
     except Exception as e:
         print(f"Error initializing components: {e}")
@@ -82,6 +84,7 @@ def run():
     # Data Collectors
     corpus = []
     bert_embeddings = []
+    item_types_list = []
     targets = []
     error_details = []
     
@@ -110,13 +113,25 @@ def run():
             # 2. Target
             car = market.get_car(param_ticker, param_date)
             if car is None: continue
+            
+            # Label Thresholding (Noise Filtering)
+            # Only learn from significant moves
+            if abs(car) < 0.02: # 2% Threshold
+                continue
+                
             label = 1 if car > 0 else 0
             
             # 3. Features
             emb = nlp.get_embeddings(mda_text)
             
+            # 4. Item Types (Context)
+            # We extract from the raw HTML or cleaned text
+            items = extractor.extract_item_types(extractor.clean_html(raw_html))
+            if not items: items = ['UNKNOWN'] # Fallback
+            
             corpus.append(mda_text)
             bert_embeddings.append(emb)
+            item_types_list.append(items)
             targets.append(label)
             
             count += 1
@@ -143,13 +158,21 @@ def run():
         err_df.to_csv(err_path, index=False)
         print(f"Logged {len(err_df)} processing errors to {err_path}")
 
-    print("Generating TF-IDF...")
-    X_tfidf = tfidf_gen.fit_transform(corpus).toarray()
+    print("Generating Feature Matrix (Embeddings + Item Context)...")
+    
+    # 1. Text Features (768d)
     X_bert = np.array(bert_embeddings)
-    X = np.hstack([X_bert, X_tfidf])
+    
+    # 2. Context Features (One-Hot Inter-Types)
+    mlb = MultiLabelBinarizer()
+    X_items = mlb.fit_transform(item_types_list)
+    print(f"Found {len(mlb.classes_)} unique 8-K Item types: {mlb.classes_}")
+    
+    # 3. Combine
+    X = np.hstack([X_bert, X_items])
     y = np.array(targets)
     
-    print(f"Dataset Shape: {X.shape}")
+    print(f"Dataset Shape: {X.shape} (768 Text + {X_items.shape[1]} Context)")
     
     # Split
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
@@ -163,7 +186,9 @@ def run():
         'eval_metric': 'logloss',
         'n_jobs': -1,
         'device': 'cuda',
-        'tree_method': 'hist' # modern xgboost uses 'hist' with device='cuda'
+        'tree_method': 'hist',
+        'reg_alpha': 0.5,  # L1 Regularization (Heavier)
+        'reg_lambda': 1.0  # L2 Regularization (Standard)
     }
     
     best_params_path = Path("src/models/best_params.json")

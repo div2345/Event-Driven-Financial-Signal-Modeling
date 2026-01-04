@@ -9,16 +9,17 @@ from pathlib import Path
 from xgboost import XGBClassifier
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import MultiLabelBinarizer
+import sys
+from pathlib import Path
 
 # Add project root to path
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
 
 from src.preprocessing.section_extractor import SectionExtractor
 from src.features.finbert_encoder import FinBertEngine
-from src.features.tfidf_encoder import TfidfFeatureGenerator
 from src.features.event_study import MarketAnalyzer
-from config.settings import RAW_DIR, PROCESSED_DIR
+from config.settings import RAW_DIR
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
@@ -26,7 +27,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 def load_data():
     """
     Loads and preprocesses data for tuning.
-    This effectively duplicates the loading logic from train_pipeline to ensure independence.
+    Matches logic in train_pipeline.py (Weighted Embeddings + Item Context + 2% Filter).
     """
     print("Loading data for Hyperparameter Tuning...")
     meta_path = RAW_DIR / "metadata.csv"
@@ -38,15 +39,14 @@ def load_data():
     # Initialize components
     extractor = SectionExtractor()
     nlp = FinBertEngine()
-    tfidf_gen = TfidfFeatureGenerator(max_features=5000)
+    # tfidf removed
     market = MarketAnalyzer()
     
     corpus = []
     bert_embeddings = []
+    item_types_list = []
     targets = []
     
-    # Limit for tuning speed if needed, or use full dataset
-    # For now using full valid dataset
     count = 0
     for idx, row in metadata.iterrows():
         try:
@@ -63,12 +63,20 @@ def load_data():
                 
             car = market.get_car(param_ticker, param_date)
             if car is None: continue
+            
+            # --- FILTER: Thresholding ---
+            if abs(car) < 0.02: continue
+            
             label = 1 if car > 0 else 0
             
-            emb = nlp.get_embeddings(mda_text)
+            # Features
+            emb = nlp.get_embeddings(mda_text) # Weighted 768d
+            items = extractor.extract_item_types(extractor.clean_html(raw_html))
+            if not items: items = ['UNKNOWN']
             
             corpus.append(mda_text)
             bert_embeddings.append(emb)
+            item_types_list.append(items)
             targets.append(label)
             
             count += 1
@@ -81,43 +89,41 @@ def load_data():
     if not targets:
         raise ValueError("No valid data points found.")
         
-    print("Generating TF-IDF...")
-    X_tfidf = tfidf_gen.fit_transform(corpus).toarray()
+    print("Generating Feature Matrix...")
     X_bert = np.array(bert_embeddings)
-    X = np.hstack([X_bert, X_tfidf])
+    
+    mlb = MultiLabelBinarizer()
+    X_items = mlb.fit_transform(item_types_list)
+    
+    X = np.hstack([X_bert, X_items])
     y = np.array(targets)
     
+    print(f"Data Shape: {X.shape}")
     return X, y
 
 def objective(trial, X, y):
-    # Define Hyperparameters
+    # Define Hyperparameters (Optimized for Regularization)
     param = {
-        'n_estimators': trial.suggest_int('n_estimators', 50, 300),
-        'max_depth': trial.suggest_int('max_depth', 3, 15),
-        'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.3, log=True),
-        'subsample': trial.suggest_float('subsample', 0.5, 1.0),
-        'colsample_bytree': trial.suggest_float('colsample_bytree', 0.5, 1.0),
+        'n_estimators': trial.suggest_int('n_estimators', 50, 200),
+        'max_depth': trial.suggest_int('max_depth', 3, 8), # Reduced max depth
+        'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.2, log=True),
+        'subsample': trial.suggest_float('subsample', 0.6, 1.0),
+        'colsample_bytree': trial.suggest_float('colsample_bytree', 0.6, 1.0),
+        'reg_alpha': trial.suggest_float('reg_alpha', 0.0, 1.0), # L1
+        'reg_lambda': trial.suggest_float('reg_lambda', 1.0, 5.0), # L2
         'use_label_encoder': False,
         'eval_metric': 'logloss',
         'n_jobs': -1,
-        'random_state': 42
+        'random_state': 42,
+        'device': 'cuda',
+        'tree_method': 'hist'
     }
     
-    # Dynamic CV splits for small datasets
-    min_class_size = min(np.bincount(y))
-    n_splits = 5
-    if min_class_size < 5:
-        n_splits = max(2, min_class_size)
-    
-    if n_splits < 2:
-        # Fallback for extremely small/imbalanced data: ShuffleSplit
-        from sklearn.model_selection import ShuffleSplit
-        cv = ShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
-    else:
-        cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
-        
+    # Cross Validation
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     scores = []
     
+    # XGBoost requires conversion to DMatrix ideally, but sklearn API handles numpy
     for train_idx, val_idx in cv.split(X, y):
         X_train_fold, X_val_fold = X[train_idx], X[val_idx]
         y_train_fold, y_val_fold = y[train_idx], y[val_idx]
