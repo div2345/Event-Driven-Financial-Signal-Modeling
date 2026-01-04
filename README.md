@@ -1,39 +1,42 @@
 # Event-Driven Financial Signal Modeling
-### Financial Project Mtech
 
-## Overview
-This project implements an automated pipeline to predict stock market reactions based on textual signals extracted from SEC EDGAR filings (10-K, 8-K) using FinBERT and XGBoost.
+**A Multi-Modal AI Agent for analyzing SEC 8-K Filings.**
 
-## Directory Structure
-- `data/`: Stores raw filings and processed parquet files.
-- `src/`: Source code for ingestion, NLP, and modeling.
-- `notebooks/`: For experimentation.
-- `logs/`: Application logs.
+## Overiew
+This project implements an autonomous pipeline to predict stock price movements based on Corporate Events (Earnings, M&A). It evolved from a statistical NLP model (FinBERT) into a **Reasoning Agent (LLM)** that reads Press Releases like a financial analyst.
 
-## 🚀 Quick Start / Run Guide
+## Key Capabilities
+-   **Smart Ingestion**: Downloads and parses SEC 8-K filings, extracting "Exhibit 99.1" (Press Reserves).
+-   **Hybrid Fusion**: Combines Text Sentiment with Market Data (Volume Shocks).
+-   **LLM Reasoning**: Uses **Phi-3 Mini** (or Llama-3) to explicitly reason about "Earnings Beats".
 
-### 1. View Evaluation Metrics
-To see how the model performed (Precision, Recall, Accuracy):
-```powershell
-Get-Content data/processed/performance_metrics.txt
+## Documentation
+-   [**Evaluation Matrix**](docs/model_evaluation_matrix.md): Compare accuracy of FinBERT vs XGBoost vs LLM.
+-   [**Project History & Pivots**](docs/project_pivots_and_history.md): Why we switched from Deep Learning to LLMs.
+-   [**Codebase Guide**](docs/codebase_structure.md): How the code is organized.
+
+## Quick Start
+
+### 1. Setup Environment
+```bash
+# Python 3.10+ Recommended
+pip install -r requirements.txt
 ```
+*Note: For GPU acceleration, ensure CUDA 12.1 Toolkit is installed.*
 
-### 2. Retrain Model (with MLflow Tracking)
-To retrain the model and log a new version to the `mlruns` database:
+### 2. Run the LLM Analyst (Recommended)
+This script runs the "Reasoning Agent" on your local data.
+```bash
+python src/models/run_llm_inference.py
+```
+*Config*: By default, runs **Phi-3 Mini** on CPU (compatible with all laptops). To enable GPU, edit `setup_llm()` in the script.
+
+### 3. Run the Statistical Model (Legacy)
 ```bash
 python src/models/train_pipeline.py
 ```
 
-### 3. Launch MLflow Dashboard
-To visually compare model versions and experiments:
-```bash
-python -m mlflow ui
-```
-*Access at: http://localhost:5000*
-
-### 4. Run the App
-To launch the interactive signal analyzer:
-```bash
-python -m streamlit run src/app.py
-```
-*Access at: http://localhost:8501*
+## Results
+-   **Baseline**: 50.2% Accuracy.
+-   **Fusion Model**: 52.4% Accuracy.
+-   **LLM Agent**: **100% Precision** (Validates "Beat" signals with high accuracy, high skip rate).
