@@ -42,10 +42,10 @@ def analyze_earning(llm, text):
     
     prompt = f"""<|begin_of_text|><|start_header_id|>system<|end_header_id|>
 
-You are a senior financial analyst. Your job is to extract the "Earnings Surprise" from a press release.
-Determine if the company BEAT analyst expectations, RAISED guidance, or reported POSITIVE results.
+You are a senior financial analyst. Your job is to predict STOCK VOLATILITY based on an earnings press release.
+Determine if this news is significant enough to cause a LARGE price movement (>3%) in either direction.
 
-Return ONLY a single word: "POSITIVE" (for beat/raise), "NEGATIVE" (for miss/lower), or "NEUTRAL".
+Return ONLY a single word: "VOLATILE" (if the news is shocking/unexpected) or "QUIET" (if it is routine/boring).
 <|eot_id|><|start_header_id|>user<|end_header_id|>
 
 Analyze this earnings press release:
@@ -62,9 +62,9 @@ Result:<|eot_id|><|start_header_id|>assistant<|end_header_id|>"""
     
     ans = output['choices'][0]['text'].strip().upper()
     
-    if "POSITIVE" in ans: return 1
-    if "NEGATIVE" in ans: return -1
-    return 0
+    if "VOLATILE" in ans: return 1
+    if "QUIET" in ans: return 0
+    return 0 # Default to Quiet if unsure
 
 def main():
     # 1. Load Data
@@ -98,9 +98,9 @@ def main():
         car = market.get_car(row['ticker'], row['date'])
         
         if car is None: continue
-        if abs(car) < 0.02: continue 
+        # if abs(car) < 0.02: continue  <-- Remove this filter, we want to predict Low Vol too
         
-        true_label = 1 if car > 0 else -1
+        true_label = 1 if abs(car) > 0.03 else 0
             
         # B. Get Text
         path = Path(row['filepath'])
@@ -124,15 +124,16 @@ def main():
         pred_label = analyze_earning(llm, text)
         
         # D. Score
-        if pred_label == 0:
-            print(f" -> LLM Neutral. Market: {car:.1%}. (Skipped)")
-            continue 
+        # 0 is now a valid prediction (Quiet), so we don't skip it
             
         is_correct = (pred_label == true_label)
         if is_correct: correct += 1
         total += 1
         
-        print(f" -> Prediction: {pred_label} | Market: {true_label} ({car:.1%}) | Correct: {is_correct}")
+        pred_str = "VOLATILE" if pred_label == 1 else "QUIET"
+        true_str = "VOLATILE" if true_label == 1 else "QUIET"
+        
+        print(f" -> Pred: {pred_str} | True: {true_str} ({car:.1%}) | Correct: {is_correct}")
         print(f" -> Running Accuracy: {correct}/{total} ({correct/total:.1%})")
         
         results.append({'ticker': row['ticker'], 'pred': pred_label, 'true': true_label, 'car': car})

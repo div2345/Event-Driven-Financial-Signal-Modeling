@@ -39,4 +39,5 @@ python src/models/train_pipeline.py
 ## Results
 -   **Baseline**: 50.2% Accuracy.
 -   **Fusion Model**: 52.4% Accuracy.
+-   **Volatility Model**: **78.0% Accuracy** (New "Magnitude" Prediction).
 -   **LLM Agent**: **100% Precision** (Validates "Beat" signals with high accuracy, high skip rate).

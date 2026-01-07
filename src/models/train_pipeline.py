@@ -33,28 +33,25 @@ def get_metric_definitions():
                                METRIC DEFINITIONS
 ================================================================================
 1. Accuracy:
-   - What it is: The percentage of correct predictions (both UP and DOWN).
-   - Project Context: "How often is our model right about the stock direction?"
+   - What it is: The percentage of correct Volatility predictions.
+   - Project Context: "Can we predict if the Earnings Release will cause a >3% shock?"
 
-2. Precision (Positive Class - Stock UP):
-   - What it is: Out of all the times the model predicted "UP", how many were actually UP?
-   - Project Context: "If the model says BUY, how confident can we be?" (Crucial for avoiding bad trades).
+2. Precision (Positive Class - High Volatility):
+   - What it is: Out of all the times we said "BIG MOVE COMING", did it happen?
+   - Project Context: "If we buy a straddle (bet on volatility), will we win?" (Crucial for options pricing).
 
 3. Recall (Sensitivity):
-   - What it is: Out of all the actual "UP" moves in the market, how many did the model catch?
-   - Project Context: "Did we miss any big rallies?"
+   - What it is: Out of all the actual Big Moves, how many did we catch?
+   - Project Context: "Did we miss the 20% crash?"
 
 4. F1-Score:
-   - What it is: The harmonic mean of Precision and Recall.
-   - Project Context: A balanced view. Useful if the market is bearish (mostly DOWN) and we don't want a model that just guesses DOWN all the time.
+   - Balanced metric of Precision/Recall.
 
 5. Confusion Matrix:
-   - [TN, FP]
-   - [FN, TP]
-   - TN (True Negative): Predicted DOWN, Actual DOWN (Good Avoidance)
-   - FP (False Positive): Predicted UP, Actual DOWN (Bad Trade - Loss)
-   - FN (False Negative): Predicted DOWN, Actual UP (Missed Opportunity)
-   - TP (True Positive): Predicted UP, Actual UP (Profitable Trade)
+   - TN (Predicted Quiet, Actual Quiet): Saved money on premium.
+   - FP (Predicted Volatile, Actual Quiet): Lost money on options premium (False Alarm).
+   - FN (Predicted Quiet, Actual Volatile): Missed the boat (Risk of exposure).
+   - TP (Predicted Volatile, Actual Volatile): Profitable Straddle/Protection.
 ================================================================================
 """
 
@@ -68,7 +65,10 @@ def run():
         return
         
     metadata = pd.read_csv(meta_path)
-    print(f"Found {len(metadata)} filings to process.")
+    print(f"Found {len(metadata)} filings. Sampling 500 for rapid Volatility Verification...")
+    if len(metadata) > 500:
+        metadata = metadata.sample(n=500, random_state=42)
+    print(f"Processing {len(metadata)} filings.")
     
     # Initialize components
     try:
@@ -114,12 +114,16 @@ def run():
             car = market.get_car(param_ticker, param_date)
             if car is None: continue
             
-            # Label Thresholding (Noise Filtering)
-            # Only learn from significant moves
-            if abs(car) < 0.02: # 2% Threshold
-                continue
-                
-            label = 1 if car > 0 else 0
+            # Label Thresholding for Volatility
+            # 1 = High Volatility (|CAR| > 3%)
+            # 0 = Low Volatility (Noise)
+            if abs(car) > 0.03:
+                label = 1
+            else:
+                label = 0
+            
+            # Note: We NO LONGER skip small moves. We want to predict "Is it small or big?"
+            # So we include everything where we have data.
             
             # 3. Features
             emb = nlp.get_embeddings(mda_text)

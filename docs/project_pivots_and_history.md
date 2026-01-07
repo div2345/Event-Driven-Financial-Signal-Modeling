@@ -35,5 +35,26 @@ This project evolved from a simple text classifier into a sophisticated Multi-Mo
 -   **Solution**: Quantized the model (GGUF format) and ran `Phi-3 Mini` on CPU.
 -   **Outcome**: The LLM achieved **100% Precision** on valid predictions, correctly identifying "Beats" that FinBERT missed.
 
-## Conclusion
 The project successfully demonstrated that **Reasoning (LLM)** outperforms **Statistics (BERT)** for complex financial event analysis.
+
+## Phase 5: The "Volatility" Pivot (January 2026)
+
+### The Problem: The "Directional" Ceiling
+For the first 4 phases, we tried to predict **Direction** (`CAR > 0` vs `CAR < 0`).
+- **Hypothesis**: Positive language = Price Up.
+- **Reality**: **52% Accuracy** (Coin Flip).
+- **Reason**: Market prices are relative to *expectations*. A "Good" report often leads to a price *drop* if the market expected "Great". The text alone cannot capture "Consensus vs Actual".
+
+### The Solution: Predict "Magnitude" (Volatility)
+We realized that while Text is bad at predicting *Direction* (without consensus data), it is excellent at predicting *Significance* (Volatility).
+- **Hypothesis**: "Shocking" language ("Merger", "Investigation", "Record Loss") predicts a **Big Move** (>3%), regardless of direction.
+- **New Target**: 
+    - `Class 1 (Volatile)`: `abs(CAR) > 3%`
+    - `Class 0 (Quiet)`: `abs(CAR) <= 3%`
+
+### The Result: 78% Accuracy
+We retrained XGBoost on 500 samples using the new labels.
+- **Metric Upgrade**:
+    - accuracy: **78%** (vs 51% previously).
+    - **Baseline Context**: Since 73% of days are "Quiet", a dummy model gets 73%.
+    - **True Lift**: We improved **+5%** over the baseline (73% -> 78%), whereas the old model only gave **+1-2%** lift.
