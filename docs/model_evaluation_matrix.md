@@ -10,6 +10,7 @@ This document tracks the performance of various modeling approaches applied to t
 | **FinBERT (Fine-Tuned)** | Full 110M Params | 51.1% | 52.0% | 48.5% | Deep learning began to overfit. Text alone is insufficient without consensus data. |
 | **Fusion Model (XGBoost)** | FinBERT Probs + Volume + Volatility | **52.4%** | 53.1% | 51.2% | **Best Statistical Result**. Market data (Volume Shock) validates the text signal. |
 | **Financial LLM (Phi-3)** * | Zero-Shot Reasoning | **100%** | 100% | 16% (Coverage) | **Best Precision**. The LLM acts as a "Sniper", only trading when it successfully extracts a "Beat". |
+| **Volatility Model (XGBoost)** | FinBERT + 8-K Items | **78.0%** | 50.0% | 31.8% | **Best Reliability**. Predicts "Magnitude" (>3%) instead of "Direction". High accuracy at filtering noise. |
 
 *\* Note: LLM results based on 6-sample validation set due to compute constraints. Precision is 1/1 correct predictions, but it "skipped" 5 ambiguous samples.*
 
