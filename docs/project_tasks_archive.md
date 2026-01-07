@@ -155,3 +155,25 @@ This document is an archive of the "Agentic Task List" `task.md` that tracked th
 - [ ] **Cloud Scaling**: Deploy `run_llm_inference.py` on AWS/GCP with A100 GPUs to process the full 20-year history (4000+ filings).
 - [ ] **Data Acquisition**: Purchase "Analyst Consensus Estimates" (IBES/Zacks) to calculate "Earnings Surprise" explicitly.
 - [ ] **Portfolio Construction**: Build a Backtrader strategy that holds positions *only* when the LLM outputs a high-confidence signal (Precision > 80%).
+
+## Phase 5: The "Volatility" Pivot (Completed Jan 2026)
+- [x] **Objective**: Predict Magnitude (`abs(CAR) > 3%`) instead of Direction.
+- [x] **Refactor Training Pipeline `train_pipeline.py`**
+    - [x] Change Label Logic: `y = 1 if abs(car) > 0.03 else 0`
+    - [x] Retrain XGBoost on "Big Moves" (Result: 78% Acc, 50% Prec).
+- [x] **Refactor LLM Agent `run_llm_inference.py`** (Cancelled by User)
+    - [-] Update Prompt: "Will this event cause a significant stock price move (>3%)? Output: [VOLATILE/QUIET]"
+    - [-] Verify Accuracy on High-Vol events.
+
+## Phase 6: Robust Verification (Backtesting - Completed)
+- [x] **Detailed Backtesting Metrics (`src/analysis/backtest.py`)**
+    - [x] **Optimization**: Refactored to use Pre-Computed Artifacts (Instant Re-run).
+    - [x] Calculate **Sharpe Ratio** (1.35).
+    - [x] Calculate **Max Drawdown** (-35%).
+    - [x] Calculate **Profit Factor** (Gross Wins / Gross Losses).
+    - [x] Analyze **Return by Confidence Bucket**.
+    - [x] Generate **Equity Curve Plot**.
+- [x] **Full Training Run**
+    - [x] Remove 500-sample limit in `train_pipeline.py`.
+    - [x] Train on full dataset (5400 filings).
+    - [x] **Dataset Serialization**: Saved `dataset_artifacts.pkl`.

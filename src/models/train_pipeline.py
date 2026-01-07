@@ -65,9 +65,9 @@ def run():
         return
         
     metadata = pd.read_csv(meta_path)
-    print(f"Found {len(metadata)} filings. Sampling 500 for rapid Volatility Verification...")
-    if len(metadata) > 500:
-        metadata = metadata.sample(n=500, random_state=42)
+    print(f"Found {len(metadata)} filings. Starting Full Training Run...")
+    # if len(metadata) > 500:
+    #     metadata = metadata.sample(n=500, random_state=42)
     print(f"Processing {len(metadata)} filings.")
     
     # Initialize components
@@ -87,6 +87,7 @@ def run():
     item_types_list = []
     targets = []
     error_details = []
+    valid_rows = [] # Track metadata of successful rows
     
     print("Processing Data (Embeddings + TF-IDF)...")
     
@@ -137,6 +138,7 @@ def run():
             bert_embeddings.append(emb)
             item_types_list.append(items)
             targets.append(label)
+            valid_rows.append(row) # Save valid metadata
             
             count += 1
             if count % 50 == 0:
@@ -175,8 +177,19 @@ def run():
     # 3. Combine
     X = np.hstack([X_bert, X_items])
     y = np.array(targets)
+    df_valid = pd.DataFrame(valid_rows).reset_index(drop=True)
     
     print(f"Dataset Shape: {X.shape} (768 Text + {X_items.shape[1]} Context)")
+    
+    # Save Dataset Artifacts for Backtesting (Crucial for Speed/Consistency)
+    dataset_artifacts = {
+        "X": X,
+        "y": y,
+        "df_valid": df_valid,
+        "mlb_classes": mlb.classes_
+    }
+    joblib.dump(dataset_artifacts, "src/models/dataset_artifacts.pkl")
+    print("Saved Dataset Artifacts (X, y, df, classes) to src/models/dataset_artifacts.pkl")
     
     # Split
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)

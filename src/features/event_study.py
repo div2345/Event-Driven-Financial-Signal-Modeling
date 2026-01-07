@@ -24,6 +24,31 @@ class MarketAnalyzer:
         if ticker in self.cache:
             return self.cache[ticker]
             
+        csv_path = self.save_dir / f"{ticker}.csv"
+        if csv_path.exists():
+            try:
+                # Handle yfinance multi-level headers (Price, Ticker rows)
+                # Read with header=[0,1] to capture the structure, index_col=0 for Date/Index
+                df = pd.read_csv(csv_path, index_col=0, header=[0, 1])
+                
+                # Coerce index to datetime (invalid rows like 'Date' become NaT)
+                df.index = pd.to_datetime(df.index, errors='coerce')
+                
+                # Drop invalid rows (the 'Date' label row)
+                df = df[df.index.notna()]
+                
+                # Standardize TimeZone (Remove TZ if present)
+                if df.index.tz is not None:
+                    df.index = df.index.tz_localize(None)
+                
+                # Flatten columns if necessary or keep them for get_close to handle
+                # get_close logic handles MultiIndex, so we keep it.
+                
+                self.cache[ticker] = df
+                return df
+            except Exception as e:
+                logging.warning(f"Corrupt cache for {ticker}, redownloading: {e}")
+
         print(f"Caching data for {ticker}...")
         try:
             # Explicitly request 1-day interval
